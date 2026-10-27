@@ -39,7 +39,8 @@ function add_unit_to_node_divunits(c0)
         add_unit_to_node(c0, "unit__to_node", :inputnode),
         add_unit_to_node(c0, "unit__to_node", :divertingnode),
         add_unit_to_node(c0, "unit__from_node", :outputnode),
-        add_unit_to_node(c0, "unit__from_node", :inputnode)
+        add_unit_to_node(c0, "unit__from_node", :inputnode),
+        add_unit_to_node(c0, "unit__from_node", :divertingnode)
     )
 end
 
@@ -62,7 +63,12 @@ function add_unit_node_node_param_divunits(c0)
     insertcols!(c3, :alternative_name => c0[:, :alternative_name])
     insertcols!(c3, :value => c0[:, :diversionfactor])
     
-    return vcat(c1,c2,c3)
+    c4 = add_unit_node_node(c0, :divertingnode, :inputnode)
+    insertcols!(c4, :parameter_name => "fix_ratio_in_out_unit_flow")
+    insertcols!(c4, :alternative_name => c0[:, :alternative_name])
+    insertcols!(c4, :value => c0[:, :diversionfactor])
+
+    return vcat(c1,c2,c3,c4)
 end
 
 """

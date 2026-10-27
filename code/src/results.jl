@@ -99,9 +99,9 @@ function summarizeresults(url_in::Union{String, Nothing},
                 if val2["type"] == "unit_flow_cost"
                     a = result_unit_flow_costs(url_in, url_out, val2["unit"], val2["node"], scenario)
                 elseif val2["type"] == "unit_flow"
-                    a = result_unit_flow(db_out, weight, val2["unit"], val2["node"], stoch_scen, scenario)
+                    a = result_unit_flow(db_out, weight, val2["unit"], val2["node"], get(val2, "direction", "to_node"), stoch_scen, scenario)
                 elseif val2["type"] == "unit_flow_ts"
-                    a = result_unit_flow(url_out, val2["unit"], val2["node"], stoch_scen, scenario, _sum=false)
+                    a = result_unit_flow(url_out, val2["unit"], val2["node"], get(val2, "direction", "to_node"), stoch_scen, scenario, _sum=false)
                 elseif val2["type"] == "connection_flow"
                     a = result_connection_flow(db_out, weight, val2["connection"], val2["node"], stoch_scen, scenario)
                 elseif val2["type"] == "connection_flow_cost"
@@ -283,11 +283,11 @@ end
 """
 function result_unit_flow(url_out::Union{String, Dict},
     weight::Union{TimeSeries,Nothing}, 
-    u::String, node::String, stoch_scen::String, 
+    u::String, node::String, direction::String, stoch_scen::String, 
     scenario::Union{Vector{String}, Nothing}; _sum=true)
 
     b = get_parameter_values(url_out, "report__unit__node__direction__stochastic_scenario", 
-        ["report1", u, node, "to_node", stoch_scen], "unit_flow")
+        ["report1", u, node, direction, stoch_scen], "unit_flow")
     
     if !isnothing(scenario)
         b = subset(b, :alternative => ByRow(in(scenario)))
