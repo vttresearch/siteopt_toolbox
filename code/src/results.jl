@@ -107,11 +107,11 @@ function summarizeresults(url_in::Union{String, Nothing},
                 elseif val2["type"] == "connection_flow_cost"
                     a = result_connection_flow_costs(url_in, url_out, weight, val2["connection"], val2["node"], get(val2, "direction", "to_node"), stoch_scen, scenario)
                 elseif val2["type"] == "unit_investment_cost"
-                    a = result_unit_investment_costs(url_in, url_out, val2["unit"], stoch_scen, scenario)
+                    a = result_unit_investment_costs(url_in, db_out, val2["unit"], stoch_scen, scenario)
                 elseif val2["type"] == "connection_investment_cost"
                     a = result_connection_investment_costs(url_in, url_out, val2["connection"], stoch_scen, scenario)
                 elseif val2["type"] == "node_investment_cost"
-                    a = result_node_investment_costs(url_in, url_out, val2["node"], stoch_scen, scenario)
+                    a = result_node_investment_costs(url_in, db_out, val2["node"], stoch_scen, scenario)
                 elseif val2["type"] == "unit_investment"
                     a = result_unit_investment(db_out, val2["unit"], stoch_scen, scenario)
                 elseif val2["type"] == "node_investment"
@@ -305,8 +305,12 @@ function result_unit_flow(url_out::Union{String, Dict},
     return select(b, :scenario, :entity, :value)
 end
 
-function result_unit_investment_costs(url_in::String, url_out::String, 
+function result_unit_investment_costs(url_in::String, db_out::Union{String, Dict}, 
     unit::String, stoch_scen::String, scenario::Vector{String})
+
+    if endswith(unit, "*")
+        return result_unit_investment_costs_namematched(url_in, db_out, String(chop(unit)), stoch_scen, scenario)
+    end
 
     a = DataFrame(scenario = [], value= [])
 
@@ -317,16 +321,43 @@ function result_unit_investment_costs(url_in::String, url_out::String,
         insertcols!(v, :scenario => s)
         a = vcat(a,v)
     end
-        
     rename!(a, :value => :value_a)
 
-    b = get_parameter_values(url_out, "report__unit__stochastic_scenario", 
+    b = get_parameter_values(db_out, "report__unit__stochastic_scenario", 
         ["report1", unit, stoch_scen], "units_invested")
     
     ab = innerjoin(a,b, on = :scenario => :alternative)
     transform!(ab, [:value_a, :value] => ByRow((a, b) -> tssum(b) * a) => :value)
-    
     return select(ab, :scenario, :entity, :value)
+end
+
+function result_unit_investment_costs_namematched(url_in::String, db_out::Union{String, Dict}, 
+    unit::String, stoch_scen::String, scenario::Vector{String})
+    a = DataFrame(scenario = [], entity = [], value= [])
+
+    for s in scenario
+        v = get_parameter_values_scenario(url_in, "unit", "unit_investment_cost", bare_scenario(s))
+        select!(v, :entity, :value)
+        insertcols!(v, :scenario => s)
+        a = vcat(a,v)
+    end
+    rename!(a, :value => :value_a)
+
+    units = get_entities(db_out, "unit")
+    units = filter(x -> occursin(unit, x), units)
+    entityelementsvec = [["report1", u, stoch_scen] for u in units]
+    
+    b = get_parameter_values(db_out, "report__unit__stochastic_scenario", "units_invested")
+    b = subset(b, :entity => ByRow(x->in(x, entityelementsvec) ))
+    if !isnothing(scenario)
+        b = subset(b, :alternative => ByRow(in(scenario)))
+    end
+    transform!(b, :entity => ByRow(x -> x[2] ) => :showentity)
+    select!(b, Not(:entity))
+
+    ab = innerjoin(a,b, on = [:entity => :showentity, :scenario => :alternative])
+    transform!(ab, [:value_a, :value] => ByRow((a, b) -> tssum(b) * a) => :value)
+    return select(ab, :scenario, :entity => :showentity, :value)
 end
 
 function result_connection_investment_costs(url_in::String, url_out::String, 
@@ -353,9 +384,8 @@ function result_connection_investment_costs(url_in::String, url_out::String,
     return select(ab, :scenario, :entity, :value)
 end
 
-function result_node_investment_costs(url_in::String, url_out::String, 
+function result_node_investment_costs(url_in::String, db_out::Union{String, Dict}, 
     node::String, stoch_scen::String, scenario::Vector{String})
-
     a = DataFrame(scenario = [], value= [])
 
     for s in scenario
@@ -365,10 +395,9 @@ function result_node_investment_costs(url_in::String, url_out::String,
         insertcols!(v, :scenario => s)
         a = vcat(a,v)
     end
-        
     rename!(a, :value => :value_a)
 
-    b = get_parameter_values(url_out, "report__node__stochastic_scenario", 
+    b = get_parameter_values(db_out, "report__node__stochastic_scenario", 
         ["report1", node, stoch_scen], "storages_invested")
     ab = innerjoin(a,b, on = :scenario => :alternative)
     transform!(ab, [:value_a, :value] => ByRow((a, b) -> tssum(b) * a) => :value)

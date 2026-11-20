@@ -4,3 +4,4 @@ current-input/*
 !current-input/.gitkeep
 
 .idea
+*.log
