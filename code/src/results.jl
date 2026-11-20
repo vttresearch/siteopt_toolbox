@@ -107,11 +107,12 @@ function summarizeresults(url_in::Union{String, Nothing},
                 elseif val2["type"] == "connection_flow_cost"
                     a = result_connection_flow_costs(url_in, url_out, weight, val2["connection"], val2["node"], get(val2, "direction", "to_node"), stoch_scen, scenario)
                 elseif val2["type"] == "unit_investment_cost"
-                    a = result_unit_investment_costs(url_in, db_out, val2["unit"], stoch_scen, scenario)
+                    a = result_entity_investment_costs(url_in, db_out, "unit", val2["unit"], stoch_scen, scenario)
                 elseif val2["type"] == "connection_investment_cost"
-                    a = result_connection_investment_costs(url_in, url_out, val2["connection"], stoch_scen, scenario)
+                    a = result_entity_investment_costs(url_in, db_out, "connection", val2["connection"], stoch_scen, scenario)
                 elseif val2["type"] == "node_investment_cost"
-                    a = result_node_investment_costs(url_in, db_out, val2["node"], stoch_scen, scenario)
+                    #a = result_node_investment_costs(url_in, db_out, val2["node"], stoch_scen, scenario)
+                    a = result_entity_investment_costs(url_in, db_out, "node", val2["node"], stoch_scen, scenario)
                 elseif val2["type"] == "unit_investment"
                     a = result_unit_investment(db_out, val2["unit"], stoch_scen, scenario)
                 elseif val2["type"] == "node_investment"
@@ -305,6 +306,82 @@ function result_unit_flow(url_out::Union{String, Dict},
     return select(b, :scenario, :entity, :value)
 end
 
+function result_entity_investment_costs(url_in::String, db_out::Union{String, Dict}, 
+    class::String, entity::String, stoch_scen::String, scenario::Vector{String})
+
+    if class ∉ ["node", "unit", "connection"]
+        throw(ArgumentError("Invalid entityclass input for investment costs: $class"))
+    end
+
+    if endswith(entity, "*")
+        return result_entity_investment_costs_namematched(url_in, db_out, class, String(chop(entity)), stoch_scen, scenario)
+    end
+
+    a = DataFrame(scenario = [], value= [])
+    pname = ifelse(class == "node", "storage_investment_cost", class * "_investment_cost")
+
+    for s in scenario
+        v = get_parameter_values_scenario(url_in, class, entity, pname, bare_scenario(s))
+        select!(v, :value)
+        insertcols!(v, :scenario => s)
+        a = vcat(a,v)
+    end
+    rename!(a, :value => :value_a)
+
+    pname = ifelse(class == "node", "storages_invested", class * "s_invested")
+    b = get_parameter_values(db_out, "report__" * class * "__stochastic_scenario", 
+        ["report1", entity, stoch_scen], pname)
+    
+    ab = innerjoin(a,b, on = :scenario => :alternative)
+    transform!(ab, [:value_a, :value] => ByRow((a, b) -> tssum(b) * a) => :value)
+    return select(ab, :scenario, :entity, :value)
+end
+
+function result_entity_investment_costs_namematched(url_in::String, db_out::Union{String, Dict}, 
+    class::String, entity::String, stoch_scen::String, scenario::Vector{String})
+    a = DataFrame(scenario = [], entity = [], value= [])
+    pname = ifelse(class == "node", "storage_investment_cost", class * "_investment_cost")
+
+    for s in scenario
+        v = get_parameter_values_scenario(url_in, class, pname, bare_scenario(s))
+        select!(v, :entity, :value)
+        insertcols!(v, :scenario => s)
+        a = vcat(a,v)
+    end
+    rename!(a, :value => :value_a)
+
+    existing_entities = get_entities(db_out, class)
+    matched_entities = filter(x -> occursin(entity, x), existing_entities)
+    entityelementsvec = [["report1", u, stoch_scen] for u in matched_entities]
+    
+    pname = ifelse(class == "node", "storages_invested", class * "s_invested")
+    b = get_parameter_values(db_out, "report__" * class * "__stochastic_scenario", pname)
+    b = subset(b, :entity => ByRow(x->in(x, entityelementsvec) ))
+    if !isnothing(scenario)
+        b = subset(b, :alternative => ByRow(in(scenario)))
+    end
+    transform!(b, :entity => ByRow(x -> x[2] ) => :showentity)
+    select!(b, Not(:entity))
+
+    ab = innerjoin(a,b, on = [:entity => :showentity, :scenario => :alternative])
+    transform!(ab, [:value_a, :value] => ByRow((a, b) -> tssum(b) * a) => :value)
+    return select(ab, :scenario, :entity => :showentity, :value)
+end
+
+"""
+    function result_unit_investment_costs()
+
+    Calculates unit invesment cost for given units. Calls another function if search string for unit is given.
+
+    `url_in` Input DB
+     `db_out` Results DB URL or in-memory dictionary
+    `unit` The unit name or partial string which will be matched with existing units
+    `stoch_scen` Stochastic scenario name
+    `scenario` output scenario name. if nothing, considers all scenarios.
+
+    Returns: DataFrame with cols entity, scenario, value
+
+"""
 function result_unit_investment_costs(url_in::String, db_out::Union{String, Dict}, 
     unit::String, stoch_scen::String, scenario::Vector{String})
 
