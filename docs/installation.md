@@ -12,9 +12,9 @@ You may also consider installing the Siteopt web application. It provides a more
 
 ## Installing the Siteopt for Spine Toolbox
 
-### Miniconda
+### Miniforge
 
-Install Miniconda (https://www.anaconda.com/docs/getting-started/miniconda/install). Add Miniconda to PATH variable in Windows when asked by the installer.
+Install Miniforge (https://github.com/conda-forge/miniforge#install). Add Miniforge to PATH variable in Windows when asked by the installer.
 
 ### Julia language
 
